@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import Link from 'next/link';
 
 export default function Programs() {
@@ -179,16 +180,14 @@ export default function Programs() {
 
             {/* Placeholder para imagen */}
             <div className="relative">
-              <div className="bg-gradient-to-br from-blue-100 to-purple-100 rounded-lg h-80 flex items-center justify-center shadow-lg">
-                <div className="text-center text-blue-600">
-                  <svg className="w-24 h-24 mx-auto mb-4" fill="currentColor" viewBox="0 0 20 20">
-                    <path d="M9 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-13a4 4 0 00-3.446 6.032l-.156.156a.5.5 0 00.708.708l.156-.156A4 4 0 1011 5z" clipRule="evenodd" />
-                  </svg>
-                  <p className="text-lg font-medium">Estudiantes Aprendiendo</p>
-                  <p className="text-sm opacity-75">(Agregar imagen aquí)</p>
-                </div>
-              </div>
+              <Image
+                  src="/students.png"
+                  alt="Imagen de estudiantes"
+                  width={600}
+                  height={400}
+                  className="rounded-lg shadow-md"
+                  priority
+              />
             </div>
           </div>
         </div>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Logo from './Logo';
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -104,9 +105,8 @@ export default function Footer() {
           {/* Información del colegio */}
           <div className="lg:col-span-1">
             <div className="flex items-center space-x-3 mb-6">
-              <div className="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center">
-                <span className="text-white font-bold text-xl">EP</span>
-              </div>
+              <Logo/>
+              
               <div>
                 <h3 className="text-xl font-bold">Colegio El Porvenir</h3>
                 <p className="text-gray-300 text-sm">Educación para el futuro</p>
@@ -189,32 +189,6 @@ export default function Footer() {
                 </li>
               ))}
             </ul>
-          </div>
-        </div>
-      </div>
-
-      {/* Sección de llamada a la acción */}
-      <div className="bg-blue-600 py-8">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col md:flex-row items-center justify-between">
-            <div className="text-center md:text-left mb-4 md:mb-0">
-              <h3 className="text-2xl font-bold mb-2">¿Listo para formar parte de nuestra familia?</h3>
-              <p className="text-blue-100">Descubre cómo podemos ayudar en el crecimiento educativo de tu hijo.</p>
-            </div>
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Link
-                href="#admisiones"
-                className="bg-white text-blue-600 px-6 py-3 rounded-lg font-medium hover:bg-gray-100 transition-colors duration-300 text-center"
-              >
-                Proceso de Admisión
-              </Link>
-              <Link
-                href="#contacto"
-                className="border-2 border-white text-white px-6 py-3 rounded-lg font-medium hover:bg-white hover:text-blue-600 transition-colors duration-300 text-center"
-              >
-                Contáctanos
-              </Link>
-            </div>
           </div>
         </div>
       </div>

@@ -2,9 +2,14 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
+import Logo from './Logo';
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const router = useRouter();
+  const { isAuthenticated, user, logout } = useAuth();
 
   const toggleMenu = () => {
     setIsMenuOpen(!isMenuOpen);
@@ -15,8 +20,14 @@ export default function Header() {
     { href: '/#nosotros', label: 'Nosotros' },
     { href: '/#programas', label: 'Programas' },
     { href: '/enrollgements', label: 'Matrículas' },
-    { href: '/#contacto', label: 'Contacto' },
+    { href: '#contacto', label: 'Contacto' },
   ];
+
+  const handleLogout = () => {
+    logout();
+    setIsMenuOpen(false);
+    router.push('/');
+  };
 
   return (
     <header className="bg-white shadow-lg fixed w-full top-0 z-50">
@@ -24,9 +35,8 @@ export default function Header() {
         <div className="flex justify-between items-center">
           {/* Logo y nombre del colegio */}
           <div className="flex items-center space-x-3">
-            <div className="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center">
-              <span className="text-white font-bold text-xl">EP</span>
-            </div>
+            <Logo/>
+
             <div className="flex flex-col">
               <h1 className="text-xl font-bold text-blue-800">Colegio El Porvenir</h1>
               <span className="text-sm text-gray-600">Educación para el futuro</span>
@@ -46,14 +56,25 @@ export default function Header() {
             ))}
           </div>
 
-          {/* Botón de admisiones */}
-          <div className="hidden md:flex">
-            <Link
-              href="#admisiones"
-              className="bg-blue-600 text-white px-6 py-2 rounded-full hover:bg-blue-700 transition-colors duration-300 font-medium"
-            >
-              Admisiones
-            </Link>
+          <div className="hidden md:flex items-center gap-3">
+            {isAuthenticated ? (
+              <div className="flex items-center gap-3 text-sm text-gray-600">
+                <span className="hidden lg:inline-block">{user?.email}</span>
+                <button
+                  onClick={handleLogout}
+                  className="rounded-full border border-blue-600 px-5 py-2 font-medium text-blue-600 transition-colors duration-300 hover:bg-blue-50"
+                >
+                  Cerrar sesión
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="rounded-full border border-blue-600 px-5 py-2 font-medium text-blue-600 transition-colors duration-300 hover:bg-blue-50"
+              >
+                Iniciar sesión
+              </Link>
+            )}
           </div>
 
           {/* Botón hamburguesa para móvil */}
@@ -97,13 +118,22 @@ export default function Header() {
                 {item.label}
               </Link>
             ))}
-            <Link
-              href="#admisiones"
-              onClick={() => setIsMenuOpen(false)}
-              className="block py-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors duration-300 text-center mt-4"
-            >
-              Admisiones
-            </Link>
+            {isAuthenticated ? (
+              <button
+                onClick={handleLogout}
+                className="block w-full py-2 px-4 text-blue-600 border border-blue-100 bg-blue-50 rounded-md font-medium hover:bg-blue-100 transition-colors duration-300 text-center"
+              >
+                Cerrar sesión
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                onClick={() => setIsMenuOpen(false)}
+                className="block py-2 px-4 text-blue-600 border border-blue-100 bg-blue-50 rounded-md font-medium hover:bg-blue-100 transition-colors duration-300 text-center"
+              >
+                Iniciar sesión
+              </Link>
+            )}
           </div>
         </div>
       </nav>

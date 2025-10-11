@@ -1,9 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
   GENDER_OPTIONS,
-  INITIAL_STUDENTS,
   SECTION_OPTIONS,
   STATUS_FILTER_OPTIONS,
   STATUS_OPTIONS,
@@ -18,6 +18,7 @@ import { formatDateToString } from '@/utils/formatDateToString';
 import { generateDominicanId } from '@/utils/generateDominicanId';
 import PHPApi from '@/utils/PHPApi';
 import TableLoading from '@/components/TableLoading';
+import { useAuth } from '@/context/AuthContext';
 
 interface EnrollmentFormData
   extends Omit<
@@ -99,11 +100,12 @@ const mapStatusToCategory = (status?: string | null): StatusCategory | 'Todos' =
 };
 
 export default function Enrollgements() {
-  const [students, setStudents] = useState<Student[]>(INITIAL_STUDENTS);
+  const [students, setStudents] = useState<Student[]>([]);
   const [statusFilter, setStatusFilter] = useState<EnrollmentStatusFilter>('Todos');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const { isAuthenticated, loading: authLoading } = useAuth();
 
   const tableColumns = [
     'ID',
@@ -191,6 +193,11 @@ export default function Enrollgements() {
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (!isAuthenticated) {
+      alert('Debes iniciar sesión para registrar estudiantes.');
+      return;
+    }
 
     if (
       !formData.first_name ||
@@ -324,7 +331,13 @@ export default function Enrollgements() {
               Completa los datos del estudiante para generar una nueva solicitud de ingreso.
             </p>
 
-            <form onSubmit={handleSubmit} className="space-y-5">
+            {authLoading ? (
+              <div className="flex flex-col items-center justify-center gap-4 py-16 text-gray-500">
+                <span className="text-lg font-medium">Verificando permisos…</span>
+                <span className="text-sm">Por favor espera un momento.</span>
+              </div>
+            ) : isAuthenticated ? (
+              <form onSubmit={handleSubmit} className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="first_name">
@@ -486,14 +499,32 @@ export default function Enrollgements() {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-70 disabled:cursor-not-allowed"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? 'Guardando...' : 'Registrar estudiante'}
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-70 disabled:cursor-not-allowed"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? 'Guardando...' : 'Registrar estudiante'}
+                </button>
+              </form>
+            ) : (
+              <div className="space-y-5 text-center">
+                <div className="space-y-2">
+                  <p className="text-lg font-semibold text-gray-800">
+                    Acceso restringido
+                  </p>
+                  <p className="text-gray-600">
+                    Solo el personal autorizado puede registrar nuevas matrículas. Inicia sesión para continuar.
+                  </p>
+                </div>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-blue-700"
+                >
+                  Ir a iniciar sesión
+                </Link>
+              </div>
+            )}
           </div>
 
           {/* Tabla de estudiantes */}

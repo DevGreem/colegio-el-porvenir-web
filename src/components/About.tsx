@@ -1,3 +1,5 @@
+import Image from "next/image";
+
 export default function About() {
   return (
     <section id="nosotros" className="py-20 bg-gray-50">
@@ -33,15 +35,14 @@ export default function About() {
 
           {/* Placeholder para imagen */}
           <div className="relative">
-            <div className="bg-gradient-to-br from-blue-100 to-blue-200 rounded-lg h-80 flex items-center justify-center shadow-lg">
-              <div className="text-center text-blue-600">
-                <svg className="w-24 h-24 mx-auto mb-4" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M4 3a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V5a2 2 0 00-2-2H4zm12 12H4l4-8 3 6 2-4 3 6z" clipRule="evenodd" />
-                </svg>
-                <p className="text-lg font-medium">Imagen del Colegio</p>
-                <p className="text-sm opacity-75">(Agregar imagen aquí)</p>
-              </div>
-            </div>
+            <Image
+                src="/patio.png"
+                alt="Imagen del Colegio"
+                width={800}
+                height={300}
+                className="rounded-lg shadow-md"
+                priority
+            />
           </div>
         </div>
 

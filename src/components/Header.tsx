@@ -11,11 +11,11 @@ export default function Header() {
   };
 
   const menuItems = [
-    { href: '#inicio', label: 'Inicio' },
-    { href: '#nosotros', label: 'Nosotros' },
-    { href: '#programas', label: 'Programas' },
+    { href: '/#inicio', label: 'Inicio' },
+    { href: '/#nosotros', label: 'Nosotros' },
+    { href: '/#programas', label: 'Programas' },
     { href: '/enrollgements', label: 'Matrículas' },
-    { href: '#contacto', label: 'Contacto' },
+    { href: '/#contacto', label: 'Contacto' },
   ];
 
   return (

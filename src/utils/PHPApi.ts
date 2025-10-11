@@ -1,0 +1,41 @@
+import axios from 'axios';
+
+const API_BASE_URL = 'http://localhost:8000/api'; // Cambia esto a la URL de tu API PHP
+
+export default class PHPApi {
+
+    static async get(endpoint: string, params = {}) {
+        try {
+            const response = await axios.get(
+                `${API_BASE_URL}/${endpoint}`,
+                {
+                    params: params
+                }
+            );
+
+            return response.data;
+        }
+        catch (error) {
+            console.error('Error fetching data:', error);
+            throw error;
+        }
+    }
+    
+    static async post(endpoint: string, params = {}, data = {}) {
+        try {
+            const response = await axios.post(
+                `${API_BASE_URL}/${endpoint}`,
+                data,
+                {
+                    params: params
+                }
+            );
+
+            return response.data;
+        }
+        catch (error) {
+            console.error('Error posting data:', error);
+            throw error;
+        }
+    }
+}

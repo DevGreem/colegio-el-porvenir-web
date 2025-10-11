@@ -14,12 +14,7 @@ export default function Programs() {
         'Preparación para primaria',
         'Actividades lúdicas'
       ],
-      color: 'from-pink-400 to-pink-600',
-      icon: (
-        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
-        </svg>
-      )
+      color: 'from-pink-400 to-pink-600'
     },
     {
       id: 2,
@@ -32,12 +27,7 @@ export default function Programs() {
         'Trabajo colaborativo',
         'Formación en valores'
       ],
-      color: 'from-blue-400 to-blue-600',
-      icon: (
-        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-        </svg>
-      )
+      color: 'from-blue-400 to-blue-600'
     },
     {
       id: 3,
@@ -50,12 +40,7 @@ export default function Programs() {
         'Orientación vocacional',
         'Liderazgo estudiantil'
       ],
-      color: 'from-green-400 to-green-600',
-      icon: (
-        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-        </svg>
-      )
+      color: 'from-green-400 to-green-600'
     },
     {
       id: 4,
@@ -68,15 +53,29 @@ export default function Programs() {
         'Proyectos de grado',
         'Orientación profesional'
       ],
-      color: 'from-purple-400 to-purple-600',
-      icon: (
-        <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l9-5-9-5-9 5 9 5z" />
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 14l9-5-9-5-9 5 9 5zm0 0l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
-        </svg>
-      )
+      color: 'from-purple-400 to-purple-600'
     }
+  ];
+
+  const programReasons = [
+    {
+      id: 1,
+      title: 'Metodología Innovadora',
+      description:
+        'Combinamos enfoques tradicionales con tecnología educativa de vanguardia.',
+    },
+    {
+      id: 2,
+      title: 'Atención Personalizada',
+      description:
+        'Grupos reducidos que permiten un seguimiento individual de cada estudiante.',
+    },
+    {
+      id: 3,
+      title: 'Formación Integral',
+      description:
+        'Desarrollo académico, emocional, social y ético en todas las etapas educativas.',
+    },
   ];
 
   return (
@@ -103,9 +102,6 @@ export default function Programs() {
             >
               {/* Header del card */}
               <div className={`bg-gradient-to-r ${program.color} p-6 text-white`}>
-                <div className="flex items-center justify-center w-16 h-16 bg-white bg-opacity-20 rounded-full mx-auto mb-4">
-                  {program.icon}
-                </div>
                 <h3 className="text-2xl font-bold text-center mb-2">{program.title}</h3>
                 <p className="text-center text-sm opacity-90">{program.ageRange}</p>
               </div>
@@ -148,33 +144,17 @@ export default function Programs() {
                 ¿Por qué elegir nuestros programas?
               </h3>
               <div className="space-y-4">
-                <div className="flex items-start">
-                  <div className="w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center mt-1 mr-4 flex-shrink-0">
-                    <span className="text-blue-600 text-sm font-bold">1</span>
+                {programReasons.map((reason) => (
+                  <div key={reason.id} className="flex items-start">
+                    <div className="w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center mt-1 mr-4 flex-shrink-0">
+                      <span className="text-blue-600 text-sm font-bold">{reason.id}</span>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-gray-800 mb-1">{reason.title}</h4>
+                      <p className="text-gray-600">{reason.description}</p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-800 mb-1">Metodología Innovadora</h4>
-                    <p className="text-gray-600">Combinamos enfoques tradicionales con tecnología educativa de vanguardia.</p>
-                  </div>
-                </div>
-                <div className="flex items-start">
-                  <div className="w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center mt-1 mr-4 flex-shrink-0">
-                    <span className="text-blue-600 text-sm font-bold">2</span>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-800 mb-1">Atención Personalizada</h4>
-                    <p className="text-gray-600">Grupos reducidos que permiten un seguimiento individual de cada estudiante.</p>
-                  </div>
-                </div>
-                <div className="flex items-start">
-                  <div className="w-6 h-6 bg-blue-100 rounded-full flex items-center justify-center mt-1 mr-4 flex-shrink-0">
-                    <span className="text-blue-600 text-sm font-bold">3</span>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-gray-800 mb-1">Formación Integral</h4>
-                    <p className="text-gray-600">Desarrollo académico, emocional, social y ético en todas las etapas educativas.</p>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
 

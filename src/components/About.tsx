@@ -1,6 +1,14 @@
 import Image from "next/image";
 
 export default function About() {
+  const coreValues = [
+    'Respeto y tolerancia',
+    'Excelencia académica',
+    'Responsabilidad social',
+    'Innovación y creatividad',
+    'Trabajo en equipo',
+  ];
+
   return (
     <section id="nosotros" className="py-20 bg-gray-50">
       <div className="container mx-auto px-4">
@@ -94,26 +102,12 @@ export default function About() {
               <h4 className="text-2xl font-bold text-gray-800 mb-4">Nuestros Valores</h4>
             </div>
             <ul className="text-gray-600 space-y-2">
-              <li className="flex items-center">
-                <span className="w-2 h-2 bg-green-500 rounded-full mr-3"></span>
-                Respeto y tolerancia
-              </li>
-              <li className="flex items-center">
-                <span className="w-2 h-2 bg-green-500 rounded-full mr-3"></span>
-                Excelencia académica
-              </li>
-              <li className="flex items-center">
-                <span className="w-2 h-2 bg-green-500 rounded-full mr-3"></span>
-                Responsabilidad social
-              </li>
-              <li className="flex items-center">
-                <span className="w-2 h-2 bg-green-500 rounded-full mr-3"></span>
-                Innovación y creatividad
-              </li>
-              <li className="flex items-center">
-                <span className="w-2 h-2 bg-green-500 rounded-full mr-3"></span>
-                Trabajo en equipo
-              </li>
+              {coreValues.map((value) => (
+                <li key={value} className="flex items-center">
+                  <span className="w-2 h-2 bg-green-500 rounded-full mr-3"></span>
+                  {value}
+                </li>
+              ))}
             </ul>
           </div>
         </div>

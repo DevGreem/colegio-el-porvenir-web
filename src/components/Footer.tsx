@@ -36,7 +36,7 @@ export default function Footer() {
         </svg>
       ),
       label: 'Teléfono',
-      value: '+57 (123) 456-7890'
+      value: '+1 (829) 555-5555'
     },
     {
       icon: (
@@ -45,7 +45,7 @@ export default function Footer() {
         </svg>
       ),
       label: 'Email',
-      value: 'info@colegioelporvenir.edu.co'
+      value: 'info@colegioelporvenir.edu.do'
     },
     {
       icon: (
@@ -97,6 +97,12 @@ export default function Footer() {
     }
   ];
 
+  const legalLinks = [
+    { href: '#politicas', label: 'Políticas de Privacidad' },
+    { href: '#terminos', label: 'Términos y Condiciones' },
+    { href: '#sitemap', label: 'Mapa del Sitio' }
+  ];
+
   return (
     <footer id="contacto" className="bg-gray-800 text-white">
       {/* Sección principal del footer */}
@@ -106,7 +112,7 @@ export default function Footer() {
           <div className="lg:col-span-1">
             <div className="flex items-center space-x-3 mb-6">
               <Logo/>
-              
+
               <div>
                 <h3 className="text-xl font-bold">Colegio El Porvenir</h3>
                 <p className="text-gray-300 text-sm">Educación para el futuro</p>
@@ -201,15 +207,15 @@ export default function Footer() {
               © {currentYear} Colegio El Porvenir. Todos los derechos reservados.
             </p>
             <div className="flex flex-wrap justify-center md:justify-end gap-6 text-sm">
-              <Link href="#politicas" className="text-gray-400 hover:text-white transition-colors">
-                Políticas de Privacidad
-              </Link>
-              <Link href="#terminos" className="text-gray-400 hover:text-white transition-colors">
-                Términos y Condiciones
-              </Link>
-              <Link href="#sitemap" className="text-gray-400 hover:text-white transition-colors">
-                Mapa del Sitio
-              </Link>
+              {legalLinks.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="text-gray-400 hover:text-white transition-colors"
+                >
+                  {link.label}
+                </Link>
+              ))}
             </div>
           </div>
         </div>

@@ -91,6 +91,7 @@ export default function Enrollgements() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [updatingStudentId, setUpdatingStudentId] = useState<string | null>(null);
+  const [deletingStudentId, setDeletingStudentId] = useState<string | null>(null);
   const [inlineFeedback, setInlineFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
@@ -114,16 +115,20 @@ export default function Enrollgements() {
     return () => window.clearTimeout(timeout);
   }, [inlineFeedback]);
 
-  const tableColumns = [
-    'ID',
-    'Estudiante',
-    'Edad',
-    'Grado',
-    'Curso',
-    'Estado',
-    'Fecha matrícula',
-    'Teléfono',
-  ];
+  const tableColumns = useMemo(
+    () => [
+      'ID',
+      'Estudiante',
+      'Edad',
+      'Grado',
+      'Curso',
+      'Estado',
+      'Fecha matrícula',
+      'Teléfono',
+      ...(canManageEnrollments ? ['Acciones'] : []),
+    ],
+    [canManageEnrollments]
+  );
 
   const filteredStudents = useMemo(() => {
     const normalizedSearch = searchQuery.trim().toLowerCase();
@@ -215,9 +220,15 @@ export default function Enrollgements() {
       return;
     }
 
-    const targetId =
-      currentStudent.record_id ??
-      (typeof currentStudent.document === 'number' ? currentStudent.document : currentStudent.id);
+    if (currentStudent.record_id === undefined || currentStudent.record_id === null) {
+      setInlineFeedback({
+        type: 'error',
+        message: 'No se pudo identificar al estudiante para actualizar. Intenta recargar la página.',
+      });
+      return;
+    }
+
+    const targetId = currentStudent.record_id;
 
     const matchesStudent = (student: Student) =>
       student.id === currentStudent.id ||
@@ -288,7 +299,7 @@ export default function Enrollgements() {
     setInlineFeedback(null);
 
     try {
-  await PHPApi.patch(`student/${targetId}`, {}, payload);
+      await PHPApi.patch(`student/${targetId}`, {}, payload);
 
       setStudents((previous) =>
         previous.map((student) => (matchesStudent(student) ? { ...student, ...updates } : student))
@@ -300,6 +311,49 @@ export default function Enrollgements() {
       setInlineFeedback({ type: 'error', message: 'No se pudo actualizar la información. Intenta nuevamente.' });
     } finally {
       setUpdatingStudentId(null);
+    }
+  };
+
+  const handleDeleteStudent = async (studentId: string) => {
+    if (!canManageEnrollments) {
+      return;
+    }
+
+    const currentStudent = students.find((entry) => entry.id === studentId);
+    if (!currentStudent) {
+      return;
+    }
+
+    if (currentStudent.record_id === undefined || currentStudent.record_id === null) {
+      setInlineFeedback({
+        type: 'error',
+        message: 'No se encontró el identificador interno del estudiante para eliminarlo.',
+      });
+      return;
+    }
+
+    const targetId = currentStudent.record_id;
+
+    setDeletingStudentId(studentId);
+    setInlineFeedback(null);
+
+    try {
+      await PHPApi.delete(`student/${targetId}`);
+
+      setStudents((previous) =>
+        previous.filter(
+          (student) =>
+            student.id !== currentStudent.id &&
+            (student.record_id === undefined || student.record_id !== currentStudent.record_id)
+        )
+      );
+
+      setInlineFeedback({ type: 'success', message: 'Estudiante eliminado correctamente.' });
+    } catch (error) {
+      console.error('Error eliminando estudiante:', error);
+      setInlineFeedback({ type: 'error', message: 'No fue posible eliminar al estudiante. Intenta nuevamente.' });
+    } finally {
+      setDeletingStudentId(null);
     }
   };
 
@@ -540,6 +594,18 @@ export default function Enrollgements() {
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
                               {student.phone || '—'}
                             </td>
+                            {canManageEnrollments && (
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteStudent(student.id)}
+                                  disabled={deletingStudentId === student.id || updatingStudentId === student.id}
+                                  className="inline-flex items-center justify-center rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  {deletingStudentId === student.id ? 'Eliminando…' : 'Eliminar'}
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })}

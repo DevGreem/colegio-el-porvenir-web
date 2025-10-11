@@ -56,4 +56,21 @@ export default class PHPApi {
             throw error;
         }
     }
+
+    static async delete(endpoint: string, params = {}) {
+        try {
+            const response = await axios.delete(
+                `${API_BASE_URL}/${endpoint}`,
+                {
+                    params: params
+                }
+            );
+
+            return response.data;
+        }
+        catch (error) {
+            console.error('Error deleting data:', error);
+            throw error;
+        }
+    }
 }

@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = 'http://localhost:8000/api'; // Cambia esto a la URL de tu API PHP
+const API_BASE_URL = 'https://colegio-el-porvenir-api-production.up.railway.app/api'; // Cambia esto a la URL de tu API PHP
 
 export default class PHPApi {
 

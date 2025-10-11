@@ -6,6 +6,8 @@ export type StudentStatus = 'Activo' | 'Egresado' | 'Suspendido';
 export interface Student {
     id: string;
     user_id?: string;
+    record_id?: number;
+    document?: number | string | null;
     first_name: string;
     last_name: string;
     birthdate?: string | null;

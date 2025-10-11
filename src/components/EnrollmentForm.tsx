@@ -130,6 +130,7 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
 
       const studentFromApi =
         response?.student ?? response ?? {
+          id: undefined,
           document: documentNumber,
           first_name: trimmedFirstName,
           last_name: trimmedLastName,
@@ -138,6 +139,13 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
       const createdStudent: Student = {
         id: String(studentFromApi.document ?? documentNumber),
         user_id: studentFromApi.user_id ? String(studentFromApi.user_id) : undefined,
+        record_id:
+          studentFromApi.id !== undefined
+            ? Number(studentFromApi.id)
+            : response?.id !== undefined
+            ? Number(response.id)
+            : undefined,
+        document: studentFromApi.document ?? documentNumber,
         first_name: studentFromApi.first_name ?? trimmedFirstName,
         last_name: studentFromApi.last_name ?? trimmedLastName,
         birthdate: studentFromApi.birthdate ?? (formState.birthdate || null),

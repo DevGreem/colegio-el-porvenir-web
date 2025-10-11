@@ -1,10 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { STATUS_FILTER_OPTIONS } from '@/constants/enrollment';
+import { SECTION_OPTIONS, STATUS_FILTER_OPTIONS, STATUS_OPTIONS } from '@/constants/enrollment';
+import { GRADE_OPTIONS } from '@/constants/grades';
 import { EnrollmentStatusFilter } from '@/types/enrollment';
-import { Student } from '@/types/student';
+import type { GradeLevel } from '@/types/grade';
+import type { Student, StudentStatus } from '@/types/student';
 import { User } from '@/types/user';
 import { calculateAge } from '@/utils/calculateAge';
 import { formatDateToString } from '@/utils/formatDateToString';
@@ -66,6 +67,8 @@ const normalizeApiStudent = (entry: User): Student | null => {
   return {
     id: String(apiStudent.document ?? apiStudent.id ?? entry.id),
     user_id: apiStudent.user_id ? String(apiStudent.user_id) : String(entry.id),
+    record_id: typeof apiStudent.id === 'number' ? apiStudent.id : undefined,
+    document: apiStudent.document ?? null,
     first_name: normalizedFirstName,
     last_name: normalizedLastName,
     birthdate: apiStudent.birthdate ?? null,
@@ -81,12 +84,35 @@ const normalizeApiStudent = (entry: User): Student | null => {
 };
 
 export default function Enrollgements() {
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const [students, setStudents] = useState<Student[]>([]);
   const [statusFilter, setStatusFilter] = useState<EnrollmentStatusFilter>('Todos');
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [updatingStudentId, setUpdatingStudentId] = useState<string | null>(null);
+  const [inlineFeedback, setInlineFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
+    null
+  );
+
+  const canManageEnrollments = useMemo(
+    () => user?.role === 'SuperAdmin' || user?.role === 'Admin',
+    [user?.role]
+  );
+
+  const showRegisterCard = authLoading || canManageEnrollments;
+
+  useEffect(() => {
+    if (!inlineFeedback) {
+      return;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setInlineFeedback(null);
+    }, 4000);
+
+    return () => window.clearTimeout(timeout);
+  }, [inlineFeedback]);
 
   const tableColumns = [
     'ID',
@@ -168,9 +194,113 @@ export default function Enrollgements() {
 
   const handleStudentCreated = (createdStudent: Student) => {
     setStudents((previous) => {
-      const withoutDuplicate = previous.filter((student) => student.id !== createdStudent.id);
+      const withoutDuplicate = previous.filter(
+        (student) =>
+          student.id !== createdStudent.id &&
+          (student.record_id === undefined || student.record_id !== createdStudent.record_id)
+      );
       return [createdStudent, ...withoutDuplicate];
     });
+  };
+
+  type EditableField = 'grade_level' | 'section' | 'enrollment_status';
+
+  const handleInlineUpdate = async (studentId: string, field: EditableField, rawValue: string) => {
+    if (!canManageEnrollments || !studentId) {
+      return;
+    }
+
+    const currentStudent = students.find((entry) => entry.id === studentId);
+    if (!currentStudent) {
+      return;
+    }
+
+    const targetId =
+      currentStudent.record_id ??
+      (typeof currentStudent.document === 'number' ? currentStudent.document : currentStudent.id);
+
+    const matchesStudent = (student: Student) =>
+      student.id === currentStudent.id ||
+      (student.record_id !== undefined && student.record_id === currentStudent.record_id);
+
+    const updates: Partial<Student> = {};
+    const payload: Record<string, unknown> = {};
+
+    if (field === 'grade_level') {
+      const parsedValue = rawValue ? Number(rawValue) : null;
+
+      if (rawValue) {
+        const gradeCandidate = parsedValue as GradeLevel;
+        if (!GRADE_OPTIONS.includes(gradeCandidate)) {
+          setInlineFeedback({ type: 'error', message: 'Selecciona un grado válido entre 1 y 12.' });
+          return;
+        }
+
+        if (currentStudent.grade_level === gradeCandidate) {
+          return;
+        }
+
+        updates.grade_level = gradeCandidate;
+        payload.grade_level = gradeCandidate;
+      } else {
+        if (!currentStudent.grade_level) {
+          return;
+        }
+        updates.grade_level = null;
+        payload.grade_level = null;
+      }
+    }
+
+    if (field === 'section') {
+      const normalizedSection = rawValue || null;
+      if (currentStudent.section === normalizedSection) {
+        return;
+      }
+      updates.section = normalizedSection;
+      payload.section = normalizedSection;
+    }
+
+    if (field === 'enrollment_status') {
+      if (!rawValue) {
+        setInlineFeedback({ type: 'error', message: 'Selecciona un estado válido.' });
+        return;
+      }
+
+      const normalizedStatus = rawValue as StudentStatus;
+      if (!STATUS_OPTIONS.includes(normalizedStatus)) {
+        setInlineFeedback({ type: 'error', message: 'Selecciona un estado válido.' });
+        return;
+      }
+
+      if (currentStudent.enrollment_status === normalizedStatus) {
+        return;
+      }
+
+      updates.enrollment_status = normalizedStatus;
+      payload.enrollment_status = normalizedStatus;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      return;
+    }
+
+    setUpdatingStudentId(studentId);
+    setInlineFeedback(null);
+
+    try {
+  await PHPApi.patch(`student/${targetId}`, {}, payload);
+
+      setStudents((previous) =>
+        previous.map((student) => (matchesStudent(student) ? { ...student, ...updates } : student))
+      );
+
+      setInlineFeedback({ type: 'success', message: 'Datos del estudiante actualizados correctamente.' });
+    } catch (error) {
+      console.error('Error actualizando estudiante:', error);
+      setInlineFeedback({ type: 'error', message: 'No se pudo actualizar la información. Intenta nuevamente.' });
+    } finally {
+      setUpdatingStudentId(null);
+    }
   };
 
   return (
@@ -215,39 +345,28 @@ export default function Enrollgements() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-          <div className="bg-white rounded-2xl shadow-lg p-8 lg:sticky lg:top-24 h-max">
-            <h3 className="text-2xl font-bold text-gray-800 mb-6">Registrar nueva matrícula</h3>
-            <p className="text-gray-600 mb-6">
-              Completa los datos del estudiante para generar una nueva solicitud de ingreso.
-            </p>
+        <div
+          className={`grid grid-cols-1 gap-12 ${showRegisterCard ? 'lg:grid-cols-3' : 'lg:grid-cols-1'}`}
+        >
+          {showRegisterCard && (
+            <div className="bg-white rounded-2xl shadow-lg p-8 lg:sticky lg:top-24 h-max">
+              <h3 className="text-2xl font-bold text-gray-800 mb-6">Registrar nueva matrícula</h3>
+              <p className="text-gray-600 mb-6">
+                Completa los datos del estudiante para generar una nueva solicitud de ingreso.
+              </p>
 
-            {authLoading ? (
-              <div className="flex flex-col items-center justify-center gap-4 py-16 text-gray-500">
-                <span className="text-lg font-medium">Verificando permisos…</span>
-                <span className="text-sm">Por favor espera un momento.</span>
-              </div>
-            ) : isAuthenticated ? (
-              <EnrollmentForm onStudentCreated={handleStudentCreated} />
-            ) : (
-              <div className="space-y-5 text-center">
-                <div className="space-y-2">
-                  <p className="text-lg font-semibold text-gray-800">Acceso restringido</p>
-                  <p className="text-gray-600">
-                    Solo el personal autorizado puede registrar nuevas matrículas. Inicia sesión para continuar.
-                  </p>
+              {authLoading ? (
+                <div className="flex flex-col items-center justify-center gap-4 py-16 text-gray-500">
+                  <span className="text-lg font-medium">Verificando permisos…</span>
+                  <span className="text-sm">Por favor espera un momento.</span>
                 </div>
-                <Link
-                  href="/login"
-                  className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition-colors hover:bg-blue-700"
-                >
-                  Ir a iniciar sesión
-                </Link>
-              </div>
-            )}
-          </div>
+              ) : canManageEnrollments ? (
+                <EnrollmentForm onStudentCreated={handleStudentCreated} />
+              ) : null}
+            </div>
+          )}
 
-          <div className="lg:col-span-2">
+          <div className={showRegisterCard ? 'lg:col-span-2' : ''}>
             <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div>
@@ -277,6 +396,17 @@ export default function Enrollgements() {
                   />
                 </div>
               </div>
+              {inlineFeedback && (
+                <div
+                  className={`mt-4 rounded-lg border px-4 py-3 text-sm font-medium ${
+                    inlineFeedback.type === 'success'
+                      ? 'border-green-200 bg-green-50 text-green-700'
+                      : 'border-red-200 bg-red-50 text-red-600'
+                  }`}
+                >
+                  {inlineFeedback.message}
+                </div>
+              )}
             </div>
 
             {isLoading ? (
@@ -329,15 +459,80 @@ export default function Enrollgements() {
                               {calculateAge(student.birthdate)}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                              {student.grade_level ? `Grado ${student.grade_level}` : '—'}
+                              {canManageEnrollments ? (
+                                <select
+                                  value={student.grade_level ?? ''}
+                                  onChange={(event) =>
+                                    void handleInlineUpdate(student.id, 'grade_level', event.target.value)
+                                  }
+                                  disabled={updatingStudentId === student.id}
+                                  className="w-full min-w-[120px] rounded-lg border border-gray-200 px-3 py-2 text-sm text-black focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-60"
+                                >
+                                  <option value="">Sin asignar</option>
+                                  {GRADE_OPTIONS.map((gradeOption) => (
+                                    <option key={gradeOption} value={gradeOption}>
+                                      {`Grado ${gradeOption}`}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : student.grade_level ? (
+                                `Grado ${student.grade_level}`
+                              ) : (
+                                '—'
+                              )}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                              {student.section || '—'}
+                              {canManageEnrollments ? (
+                                <select
+                                  value={student.section ?? ''}
+                                  onChange={(event) =>
+                                    void handleInlineUpdate(student.id, 'section', event.target.value)
+                                  }
+                                  disabled={updatingStudentId === student.id}
+                                  className="w-full min-w-[100px] rounded-lg border border-gray-200 px-3 py-2 text-sm text-black focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-60"
+                                >
+                                  <option value="">Sin asignar</option>
+                                  {SECTION_OPTIONS.map((sectionOption) => (
+                                    <option key={sectionOption} value={sectionOption}>
+                                      {sectionOption}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : student.section ? (
+                                student.section
+                              ) : (
+                                '—'
+                              )}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold ${statusClass}`}>
-                                {statusLabel}
-                              </span>
+                              {canManageEnrollments ? (
+                                <select
+                                  value={student.enrollment_status ?? ''}
+                                  onChange={(event) =>
+                                    void handleInlineUpdate(student.id, 'enrollment_status', event.target.value)
+                                  }
+                                  disabled={updatingStudentId === student.id}
+                                  className={`w-full min-w-[140px] rounded-full border px-3 py-2 text-xs font-semibold focus:outline-none ${
+                                    statusCategory === 'Activo'
+                                      ? 'bg-green-100 text-green-700 border-green-200'
+                                      : statusCategory === 'En proceso'
+                                      ? 'bg-yellow-100 text-yellow-700 border-yellow-200'
+                                      : 'bg-gray-200 text-gray-700 border-gray-300'
+                                  }`}
+                                >
+                                  {STATUS_OPTIONS.map((statusOption) => (
+                                    <option key={statusOption} value={statusOption}>
+                                      {statusOption}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span
+                                  className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold ${statusClass}`}
+                                >
+                                  {statusLabel}
+                                </span>
+                              )}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
                               {formatDateToString(student.enrollment_date)}

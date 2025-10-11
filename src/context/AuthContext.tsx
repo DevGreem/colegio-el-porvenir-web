@@ -3,10 +3,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import PHPApi from '@/utils/PHPApi';
 
+type UserRole = 'SuperAdmin' | 'Admin' | 'Teacher' | 'Student' | 'Tutor' | 'Parent' | string;
+
 interface AuthUser {
   id: string;
   email: string;
   name?: string;
+  role?: UserRole;
 }
 
 interface AuthContextValue {
@@ -53,10 +56,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return { success: false, message };
       }
 
+      const apiUser = response.user ?? {};
+
       const authUser: AuthUser = {
         id: String(response.user?.id ?? response.user?.user_id ?? email),
         email: response.user?.email ?? email,
         name: response.user?.name ?? response.user?.student?.first_name,
+        role: apiUser.user_type ?? apiUser.role ?? undefined,
       };
 
       setUser(authUser);

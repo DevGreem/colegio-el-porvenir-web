@@ -38,4 +38,22 @@ export default class PHPApi {
             throw error;
         }
     }
+
+    static async patch(endpoint: string, params = {}, data = {}) {
+        try {
+            const response = await axios.patch(
+                `${API_BASE_URL}/${endpoint}`,
+                data,
+                {
+                    params: params
+                }
+            );
+
+            return response.data;
+        }
+        catch (error) {
+            console.error('Error patching data:', error);
+            throw error;
+        }
+    }
 }

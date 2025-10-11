@@ -12,6 +12,7 @@ import { GRADE_OPTIONS } from '@/constants/grades';
 import { EnrollmentStatusFilter } from '@/types/enrollment';
 import { GradeLevel } from '@/types/grade';
 import { Student, StudentStatus } from '@/types/student';
+import { User } from '@/types/user';
 import { calculateAge } from '@/utils/calculateAge';
 import { formatDateToString } from '@/utils/formatDateToString';
 import { generateDominicanId } from '@/utils/generateDominicanId';
@@ -40,6 +41,62 @@ interface EnrollmentFormData
   enrollment_date: string;
   phone: string;
 }
+
+const normalizeApiStudent = (entry: User): Student | null => {
+  if (!entry || entry.user_type !== 'Student') {
+    return null;
+  }
+
+  const apiStudent = entry.student;
+
+  if (!apiStudent) {
+    return null;
+  }
+
+  const nameParts = (entry.name ?? '').trim().split(/\s+/).filter(Boolean);
+  const [fallbackFirstName, ...fallbackRest] = nameParts;
+  const fallbackLastName = fallbackRest.join(' ');
+
+  const gradeLevelValue =
+    typeof apiStudent.grade_level === 'number' && apiStudent.grade_level >= 1 && apiStudent.grade_level <= 12
+      ? (apiStudent.grade_level as GradeLevel)
+      : null;
+
+  const normalizedFirstName = (apiStudent.first_name ?? fallbackFirstName ?? '').trim() || 'Estudiante';
+  const normalizedLastName = (apiStudent.last_name ?? fallbackLastName ?? '').trim() || '—';
+
+  return {
+    id: String(apiStudent.document ?? apiStudent.id ?? entry.id),
+    user_id: String(apiStudent.user_id ?? entry.id),
+    first_name: normalizedFirstName,
+    last_name: normalizedLastName,
+    birthdate: apiStudent.birthdate ?? null,
+    gender: apiStudent.gender ?? null,
+    grade_level: gradeLevelValue,
+    section: apiStudent.section ?? null,
+    enrollment_date: apiStudent.enrollment_date ?? null,
+    enrollment_status: apiStudent.enrollment_status ?? 'Activo',
+    phone: apiStudent.phone ?? null,
+    created_at: apiStudent.created_at ?? entry.created_at,
+    updated_at: apiStudent.updated_at ?? entry.updated_at,
+  };
+};
+type StatusCategory = 'Activo' | 'En proceso' | 'Retirado';
+
+const mapStatusToCategory = (status?: string | null): StatusCategory | 'Todos' => {
+  switch (status) {
+    case 'Activo':
+      return 'Activo';
+    case 'Egresado':
+    case 'En proceso':
+      return 'En proceso';
+    case 'Suspendido':
+    case 'Retirado':
+      return 'Retirado';
+    default:
+      return 'Todos';
+  }
+};
 
 export default function Enrollgements() {
   const [students, setStudents] = useState<Student[]>(INITIAL_STUDENTS);
@@ -72,9 +129,10 @@ export default function Enrollgements() {
   });
 
   const filteredStudents = useMemo(() => {
-    console.log(students)
     return students.filter((student) => {
-      const matchesStatus = statusFilter === 'Todos' || student.enrollment_status === statusFilter;
+      const matchesStatus =
+        statusFilter === 'Todos' ||
+        mapStatusToCategory(student.enrollment_status) === statusFilter;
       const fullName = `${student.first_name} ${student.last_name}`.toLowerCase();
       const matchesSearch = fullName.includes(searchQuery.trim().toLowerCase());
       return matchesStatus && matchesSearch;
@@ -83,14 +141,21 @@ export default function Enrollgements() {
   }, [students, statusFilter, searchQuery]);
 
   const statusTotals = useMemo(() => {
+    const totals: Record<'Todos' | StatusCategory, number> = {
+      Todos: students.length,
+      Activo: 0,
+      'En proceso': 0,
+      Retirado: 0,
+    };
 
-    return STATUS_OPTIONS.reduce(
-      (accumulator, status) => ({
-        ...accumulator,
-        [status]: students.filter((student) => student.enrollment_status === status).length,
-      }),
-      { Todos: students.length } as Record<EnrollmentStatusFilter, number>
-    );
+    students.forEach((student) => {
+      const category = mapStatusToCategory(student.enrollment_status);
+      if (category !== 'Todos') {
+        totals[category] += 1;
+      }
+    });
+
+    return totals;
 
   }, [students]);
 
@@ -180,10 +245,14 @@ export default function Enrollgements() {
 
     async function fetchStudents() {
       try {
-        const response = await PHPApi.get('users', { type: 'Student' });
+        const response = await PHPApi.get('users', { params: { user_type: 'Student' } });
 
         if (Array.isArray(response)) {
-          setStudents(response);
+          const normalizedStudents = (response as User[])
+            .map((entry) => normalizeApiStudent(entry))
+            .filter((student): student is Student => Boolean(student));
+
+          setStudents(normalizedStudents);
         }
         else {
           console.warn('La respuesta de estudiantes no es un arreglo, se usará una lista vacía.', response);
@@ -229,7 +298,9 @@ export default function Enrollgements() {
                 {status === 'Todos' ? 'Total estudiantes' : status}
               </p>
               <p className="text-3xl font-bold mt-2">
-                {status === 'Todos' ? students.length : statusTotals[status]}
+                {status === 'Todos'
+                  ? statusTotals.Todos
+                  : statusTotals[status as StatusCategory]}
               </p>
               <button
                 onClick={() => setStatusFilter(status)}
@@ -265,7 +336,7 @@ export default function Enrollgements() {
                     type="text"
                     value={formData.first_name}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                     placeholder="Ej. Ana María"
                     required
                   />
@@ -280,7 +351,7 @@ export default function Enrollgements() {
                     type="text"
                     value={formData.last_name}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                     placeholder="Ej. Torres López"
                     required
                   />
@@ -298,7 +369,7 @@ export default function Enrollgements() {
                     type="date"
                     value={formData.birthdate}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                   />
                 </div>
                 <div>
@@ -310,7 +381,7 @@ export default function Enrollgements() {
                     name="gender"
                     value={formData.gender}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                   >
                     <option value="">Selecciona una opción</option>
                     {GENDER_OPTIONS.map((gender) => (
@@ -353,7 +424,7 @@ export default function Enrollgements() {
                     name="section"
                     value={formData.section}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                     required
                   >
                     <option value="">Selecciona una sección</option>
@@ -374,7 +445,7 @@ export default function Enrollgements() {
                     type="date"
                     value={formData.enrollment_date}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                   />
                 </div>
               </div>
@@ -389,7 +460,7 @@ export default function Enrollgements() {
                     name="enrollment_status"
                     value={formData.enrollment_status}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                     required
                   >
                     {STATUS_OPTIONS.map((status) => (
@@ -409,7 +480,7 @@ export default function Enrollgements() {
                     type="tel"
                     value={formData.phone}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                     placeholder="Ej. +57 300 123 4567"
                   />
                 </div>
@@ -441,7 +512,7 @@ export default function Enrollgements() {
                     onChange={(event) =>
                   setStatusFilter(event.target.value as EnrollmentStatusFilter)
                     }
-                    className="px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                   >
                     <option value="Todos">Todos los estados</option>
                     {STATUS_OPTIONS.map((status) => (
@@ -455,7 +526,7 @@ export default function Enrollgements() {
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
                     placeholder="Buscar por nombre"
-                    className="px-4 py-3 rounded-lg border border-gray-200 focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
+                    className="px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
                   />
                 </div>
               </div>
@@ -492,59 +563,65 @@ export default function Enrollgements() {
 
                     <tbody className="bg-white divide-y divide-gray-200">
 
-                      {filteredStudents.map((student) => (
-                        <tr key={student.id} className="hover:bg-blue-50">
+                      {filteredStudents.map((student) => {
+                        const statusCategory = mapStatusToCategory(student.enrollment_status);
+                        const statusLabel = student.enrollment_status ?? '—';
 
-                          <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                            {student.id}
-                          </td>
+                        const statusClass =
+                          statusCategory === 'Activo'
+                            ? 'bg-green-100 text-green-700'
+                            : statusCategory === 'En proceso'
+                            ? 'bg-yellow-100 text-yellow-700'
+                            : 'bg-gray-200 text-gray-700';
 
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                        return (
+                          <tr key={student.id} className="hover:bg-blue-50">
 
-                            <div className="font-semibold text-gray-900">
-                              {student.first_name} {student.last_name}
-                            </div>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                              {student.id}
+                            </td>
 
-                            <div className="text-xs text-gray-500">{student.gender || '—'}</div>
-                          </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
 
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                            {calculateAge(student.birthdate)}
-                          </td>
+                              <div className="font-semibold text-gray-900">
+                                {student.first_name} {student.last_name}
+                              </div>
 
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                            {student.grade_level ? `Grado ${student.grade_level}` : '—'}
-                          </td>
+                              <div className="text-xs text-gray-500">{student.gender || '—'}</div>
+                            </td>
 
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                            {student.section || '—'}
-                          </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                              {calculateAge(student.birthdate)}
+                            </td>
 
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            <span
-                              className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold ${
-                                student.enrollment_status === 'Activo'
-                                  ? 'bg-green-100 text-green-700'
-                                  : student.enrollment_status === 'En proceso'
-                                  ? 'bg-yellow-100 text-yellow-700'
-                                  : 'bg-gray-200 text-gray-700'
-                              }`}
-                            >
-                              {student.enrollment_status}
-                            </span>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                              {student.grade_level ? `Grado ${student.grade_level}` : '—'}
+                            </td>
 
-                          </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                              {student.section || '—'}
+                            </td>
 
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                            {formatDateToString(student.enrollment_date)}
-                          </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <span
+                                className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold ${statusClass}`}
+                              >
+                                {statusLabel}
+                              </span>
 
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                            {student.phone || '—'}
-                          </td>
+                            </td>
 
-                        </tr>
-                      ))}
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                              {formatDateToString(student.enrollment_date)}
+                            </td>
+
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                              {student.phone || '—'}
+                            </td>
+
+                          </tr>
+                        );
+                      })}
 
                       {filteredStudents.length === 0 && (
                         <tr>

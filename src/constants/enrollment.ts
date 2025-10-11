@@ -1,13 +1,13 @@
 import { EnrollmentGender, EnrollmentSection, EnrollmentStatusFilter } from '@/types/enrollment';
 import { Student, StudentStatus } from '@/types/student';
 
-export const STATUS_OPTIONS: StudentStatus[] = ['Activo', 'En proceso', 'Retirado'];
+export const STATUS_OPTIONS = ['Activo', 'Egresado', 'Suspendido'] as const satisfies readonly StudentStatus[];
 
 export const SECTION_OPTIONS: EnrollmentSection[] = ['A', 'B', 'C'];
 
 export const GENDER_OPTIONS: EnrollmentGender[] = ['Femenino', 'Masculino', 'Otro'];
 
-export const STATUS_FILTER_OPTIONS: EnrollmentStatusFilter[] = ['Todos', ...STATUS_OPTIONS];
+export const STATUS_FILTER_OPTIONS = ['Todos', 'Activo', 'En proceso', 'Retirado'] as const satisfies readonly EnrollmentStatusFilter[];
 
 export const INITIAL_STUDENTS = [
     {
@@ -33,7 +33,7 @@ export const INITIAL_STUDENTS = [
         grade_level: 7,
         section: 'B',
         enrollment_date: '2025-01-15',
-        enrollment_status: 'En proceso',
+    enrollment_status: 'Egresado',
         phone: '+57 311 234 5678',
         created_at: '2024-12-20T09:45:00.000Z',
         updated_at: '2025-01-05T11:20:00.000Z',
@@ -61,7 +61,7 @@ export const INITIAL_STUDENTS = [
         grade_level: 10,
         section: 'C',
         enrollment_date: '2024-08-25',
-        enrollment_status: 'Retirado',
+    enrollment_status: 'Suspendido',
         phone: '+57 315 876 5432',
         created_at: '2024-07-30T16:05:00.000Z',
         updated_at: '2024-11-12T18:45:00.000Z',

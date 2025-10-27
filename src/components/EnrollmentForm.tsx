@@ -1,10 +1,11 @@
 'use client';
 
-import { FormEvent, useMemo, useState } from 'react';
-import { GENDER_OPTIONS, SECTION_OPTIONS } from '@/constants/enrollment';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GENDER_OPTIONS } from '@/constants/enrollment';
 import { GRADE_OPTIONS } from '@/constants/grades';
-import { GradeLevel } from '@/types/grade';
-import { Student } from '@/types/student';
+import type { Course } from '@/types/course';
+import type { GradeLevel } from '@/types/grade';
+import type { Student } from '@/types/student';
 import PHPApi from '@/utils/PHPApi';
 
 interface EnrollmentFormProps {
@@ -21,6 +22,102 @@ interface FormState {
   section: string;
   phone: string;
 }
+
+const extractCourses = (response: unknown): Course[] => {
+  if (!response) {
+    return [];
+  }
+
+  if (Array.isArray(response)) {
+    return response.filter((entry): entry is Course => Boolean(entry && typeof entry === 'object')) as Course[];
+  }
+
+  if (typeof response === 'object' && response !== null) {
+    const payload = response as { data?: unknown; courses?: unknown };
+
+    if (Array.isArray(payload.data)) {
+      return extractCourses(payload.data);
+    }
+
+    if (Array.isArray(payload.courses)) {
+      return extractCourses(payload.courses);
+    }
+  }
+
+  return [];
+};
+
+const extractUserEntries = (response: unknown): Array<Record<string, unknown>> => {
+  if (!response) {
+    return [];
+  }
+
+  if (Array.isArray(response)) {
+    return response.filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'));
+  }
+
+  if (typeof response === 'object' && response !== null) {
+    const payload = response as { data?: unknown; users?: unknown };
+
+    if (Array.isArray(payload.data)) {
+      return extractUserEntries(payload.data);
+    }
+
+    if (Array.isArray(payload.users)) {
+      return extractUserEntries(payload.users);
+    }
+  }
+
+  return [];
+};
+
+const getCourseIdFromStudent = (studentPayload: unknown): number | null => {
+  if (!studentPayload || typeof studentPayload !== 'object') {
+    return null;
+  }
+
+  const studentRecord = studentPayload as Record<string, unknown>;
+
+  if (typeof studentRecord.course_id === 'number') {
+    return studentRecord.course_id;
+  }
+
+  if (typeof studentRecord.course_id === 'string') {
+    const parsed = Number.parseInt(studentRecord.course_id, 10);
+    return Number.isNaN(parsed) ? null : parsed;
+  }
+
+  if (studentRecord.course && typeof studentRecord.course === 'object') {
+    const courseRecord = studentRecord.course as Record<string, unknown>;
+
+    if (typeof courseRecord.id === 'number') {
+      return courseRecord.id;
+    }
+
+    if (typeof courseRecord.id === 'string') {
+      const parsed = Number.parseInt(courseRecord.id, 10);
+      return Number.isNaN(parsed) ? null : parsed;
+    }
+  }
+
+  return null;
+};
+
+const computeCourseOccupancy = (payload: unknown): Record<number, number> => {
+  const counts: Record<number, number> = {};
+  const entries = extractUserEntries(payload);
+
+  entries.forEach((entry) => {
+    const studentPayload = entry.student;
+    const courseId = getCourseIdFromStudent(studentPayload);
+
+    if (courseId !== null) {
+      counts[courseId] = (counts[courseId] ?? 0) + 1;
+    }
+  });
+
+  return counts;
+};
 
 const initialFormState: FormState = {
   document: '',
@@ -51,16 +148,213 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [loadingCourses, setLoadingCourses] = useState(false);
+  const [courseOccupancy, setCourseOccupancy] = useState<Record<number, number>>({});
+  const [autoAssignedCourse, setAutoAssignedCourse] = useState<Course | null>(null);
+  const [assigningCourse, setAssigningCourse] = useState(false);
+  const [courseAssignmentError, setCourseAssignmentError] = useState<string | null>(null);
+  const latestGradeRef = useRef<GradeLevel | null>(null);
 
   const enrollmentDate = useMemo(() => new Date().toISOString().split('T')[0], []);
 
+  const fetchCourses = useCallback(async (): Promise<Course[]> => {
+    setLoadingCourses(true);
+
+    try {
+      const response = await PHPApi.get('courses');
+      const courseList = extractCourses(response);
+      setCourses(courseList);
+      return courseList;
+    } catch (fetchError) {
+      console.error('Error cargando cursos:', fetchError);
+      setCourseAssignmentError('No se pudo cargar la lista de aulas disponibles.');
+      return [];
+    } finally {
+      setLoadingCourses(false);
+    }
+  }, []);
+
+  const fetchCourseOccupancy = useCallback(async (): Promise<Record<number, number>> => {
+    try {
+      const response = await PHPApi.get('users', { user_type: 'Student' });
+      const counts = computeCourseOccupancy(response);
+      setCourseOccupancy(counts);
+      return counts;
+    } catch (fetchError) {
+      console.error('Error consultando estudiantes por aula:', fetchError);
+      setCourseAssignmentError('No se pudo consultar la disponibilidad de aulas.');
+      return {};
+    }
+  }, []);
+
+  const assignCourseForGrade = useCallback(
+    async (grade: GradeLevel) => {
+      setCourseAssignmentError(null);
+      setAssigningCourse(true);
+
+      try {
+        let availableCourses = courses;
+
+        if (availableCourses.length === 0) {
+          availableCourses = await fetchCourses();
+        }
+
+        if (latestGradeRef.current !== grade) {
+          return;
+        }
+
+        const gradeCourses = availableCourses.filter((course) => course.grade_level === grade);
+
+        if (gradeCourses.length === 0) {
+          setAutoAssignedCourse(null);
+          setFormState((prev) => ({
+            ...prev,
+            section: '',
+          }));
+          setCourseAssignmentError('No hay aulas disponibles para el grado seleccionado.');
+          return;
+        }
+
+        let occupancyMap = courseOccupancy;
+
+        if (Object.keys(occupancyMap).length === 0) {
+          occupancyMap = await fetchCourseOccupancy();
+        }
+
+        if (latestGradeRef.current !== grade) {
+          return;
+        }
+
+        const selectedCourse = gradeCourses.reduce((best, candidate) => {
+          const bestCount = occupancyMap[best.id] ?? 0;
+          const candidateCount = occupancyMap[candidate.id] ?? 0;
+
+          if (candidateCount < bestCount) {
+            return candidate;
+          }
+
+          if (candidateCount === bestCount) {
+            return candidate.section.localeCompare(best.section) < 0 ? candidate : best;
+          }
+
+          return best;
+        }, gradeCourses[0]);
+
+        if (latestGradeRef.current !== grade) {
+          return;
+        }
+
+        setAutoAssignedCourse(selectedCourse);
+        setFormState((prev) => ({
+          ...prev,
+          section: selectedCourse.section,
+        }));
+      } catch (assignmentError) {
+        console.error('Error asignando curso automáticamente:', assignmentError);
+
+        if (latestGradeRef.current === grade) {
+          setAutoAssignedCourse(null);
+          setFormState((prev) => ({
+            ...prev,
+            section: '',
+          }));
+          setCourseAssignmentError('No fue posible asignar un aula automáticamente. Intenta nuevamente.');
+        }
+      } finally {
+        setAssigningCourse(false);
+      }
+    },
+    [courses, courseOccupancy, fetchCourses, fetchCourseOccupancy]
+  );
+
+  useEffect(() => {
+    void fetchCourses();
+  }, [fetchCourses]);
+
   const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = event.target;
+
+    setError(null);
+    setSuccess(null);
+
+    if (name === 'grade_level') {
+      setFormState((prev) => ({
+        ...prev,
+        grade_level: value,
+      }));
+
+      if (!value) {
+        latestGradeRef.current = null;
+        setAutoAssignedCourse(null);
+        setCourseAssignmentError(null);
+        setAssigningCourse(false);
+        setFormState((prev) => ({
+          ...prev,
+          section: '',
+        }));
+        return;
+      }
+
+      const gradeNumber = Number(value);
+
+      if (Number.isNaN(gradeNumber) || gradeNumber < 1 || gradeNumber > 12) {
+        latestGradeRef.current = null;
+        setAutoAssignedCourse(null);
+        setCourseAssignmentError('Selecciona un grado válido para asignar un aula.');
+        setAssigningCourse(false);
+        setFormState((prev) => ({
+          ...prev,
+          section: '',
+        }));
+        return;
+      }
+
+      latestGradeRef.current = gradeNumber as GradeLevel;
+      void assignCourseForGrade(gradeNumber as GradeLevel);
+      return;
+    }
+
     setFormState((prev) => ({
       ...prev,
       [name]: name === 'document' ? value.replace(/\D/g, '') : value,
     }));
   };
+
+  const assignmentStatus = useMemo(() => {
+    if (assigningCourse) {
+      return {
+        message: 'Buscando aulas disponibles...',
+        className: 'border-blue-200 bg-blue-50 text-blue-700 font-medium',
+      };
+    }
+
+    if (courseAssignmentError) {
+      return {
+        message: courseAssignmentError,
+        className: 'border-red-200 bg-red-50 text-red-600 font-semibold',
+      };
+    }
+
+    if (autoAssignedCourse) {
+      return {
+        message: `Se asignó la sección ${autoAssignedCourse.section} (Aula ${autoAssignedCourse.id}) para el grado ${autoAssignedCourse.grade_level}.`,
+        className: 'border-green-200 bg-green-50 text-green-700 font-medium',
+      };
+    }
+
+    if (formState.grade_level) {
+      return {
+        message: 'No se encontraron aulas disponibles para el grado seleccionado.',
+        className: 'border-yellow-200 bg-yellow-50 text-yellow-700 font-semibold',
+      };
+    }
+
+    return {
+      message: 'Selecciona un grado para asignar un curso disponible.',
+      className: 'border-gray-200 bg-gray-50 text-gray-600',
+    };
+  }, [assigningCourse, courseAssignmentError, autoAssignedCourse, formState.grade_level]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -88,11 +382,19 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
       return;
     }
 
-    if (!trimmedFirstName || !trimmedLastName || !formState.grade_level || !formState.section) {
-      setError('Completa los campos obligatorios: nombres, apellidos, grado y curso.');
+    if (!trimmedFirstName || !trimmedLastName || !formState.grade_level) {
+      setError('Completa los campos obligatorios: nombres, apellidos y grado.');
       setIsSubmitting(false);
       return;
     }
+
+    if (!autoAssignedCourse) {
+      setError('No se pudo asignar un aula para el grado seleccionado. Intenta nuevamente.');
+      setIsSubmitting(false);
+      return;
+    }
+
+    const selectedCourse = autoAssignedCourse;
 
     const gradeValue = Number(formState.grade_level);
     if (Number.isNaN(gradeValue) || gradeValue < 1 || gradeValue > 12) {
@@ -113,7 +415,8 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
       birthdate: formState.birthdate || null,
       gender: formState.gender || null,
       grade_level: gradeValue as GradeLevel,
-      section: formState.section || null,
+      section: selectedCourse.section,
+      course_id: selectedCourse.id,
       enrollment_date: enrollmentDate,
       enrollment_status: 'Activo',
       phone: formState.phone || null,
@@ -136,6 +439,40 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
           last_name: trimmedLastName,
         };
 
+      const rawGradeFromApi =
+        studentFromApi.course?.grade_level ??
+        studentFromApi.grade_level ??
+        selectedCourse.grade_level ??
+        (gradeValue as GradeLevel);
+      const normalizedGrade =
+        typeof rawGradeFromApi === 'number' && GRADE_OPTIONS.includes(rawGradeFromApi as GradeLevel)
+          ? (rawGradeFromApi as GradeLevel)
+          : selectedCourse.grade_level;
+
+      const rawSectionFromApi =
+        studentFromApi.course?.section ??
+        studentFromApi.section ??
+        selectedCourse.section ??
+        null;
+      const normalizedSection =
+        typeof rawSectionFromApi === 'string' && rawSectionFromApi.trim()
+          ? rawSectionFromApi.trim()
+          : selectedCourse.section;
+
+      const normalizedCourseId =
+        studentFromApi.course?.id ?? studentFromApi.course_id ?? selectedCourse.id ?? null;
+
+      const computedCourseId = normalizedCourseId ?? selectedCourse.id;
+
+      const course: Course | null =
+        studentFromApi.course ?? {
+          id: computedCourseId,
+          grade_level: normalizedGrade,
+          section: normalizedSection,
+          created_at: studentFromApi.course?.created_at ?? selectedCourse.created_at ?? null,
+          updated_at: studentFromApi.course?.updated_at ?? selectedCourse.updated_at ?? null,
+        };
+
       const createdStudent: Student = {
         id: String(studentFromApi.document ?? documentNumber),
         user_id: studentFromApi.user_id ? String(studentFromApi.user_id) : undefined,
@@ -150,8 +487,10 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
         last_name: studentFromApi.last_name ?? trimmedLastName,
         birthdate: studentFromApi.birthdate ?? (formState.birthdate || null),
         gender: studentFromApi.gender ?? (formState.gender || null),
-        grade_level: studentFromApi.grade_level ?? (gradeValue as GradeLevel),
-        section: studentFromApi.section ?? (formState.section || null),
+        course_id: normalizedCourseId,
+        course,
+        grade_level: normalizedGrade,
+        section: normalizedSection,
         enrollment_date: studentFromApi.enrollment_date ?? enrollmentDate,
         enrollment_status: studentFromApi.enrollment_status ?? 'Activo',
         phone: studentFromApi.phone ?? (formState.phone || null),
@@ -161,8 +500,19 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
 
       onStudentCreated(createdStudent);
 
+      setCourseOccupancy((previous) => ({
+        ...previous,
+        [computedCourseId]: (previous[computedCourseId] ?? 0) + 1,
+      }));
+
+      latestGradeRef.current = null;
+      setAutoAssignedCourse(null);
+      setCourseAssignmentError(null);
+
       setFormState(initialFormState);
-      setSuccess('Estudiante registrado correctamente.');
+      setSuccess(
+        `Estudiante registrado correctamente. Aula asignada: Grado ${normalizedGrade} · Sección ${normalizedSection} (Aula ${computedCourseId}).`
+      );
     } catch (submissionError) {
       console.error('Error registrando estudiante:', submissionError);
 
@@ -296,28 +646,22 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
             </option>
           ))}
         </select>
+        {loadingCourses && (
+          <p className="mt-1 text-xs text-blue-600">Cargando aulas disponibles…</p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="section">
-            Curso / Sección
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Curso asignado automáticamente
           </label>
-          <select
-            id="section"
-            name="section"
-            value={formState.section}
-            onChange={handleChange}
-            className="w-full px-4 py-3 rounded-lg border border-gray-200 text-black focus:ring-2 focus:ring-blue-300 focus:border-blue-400"
-            required
-          >
-            <option value="">Selecciona una sección</option>
-            {SECTION_OPTIONS.map((section) => (
-              <option key={section} value={section}>
-                {section}
-              </option>
-            ))}
-          </select>
+          <div className={`rounded-lg border px-4 py-3 text-sm ${assignmentStatus.className}`}>
+            {assignmentStatus.message}
+          </div>
+          <p className="mt-1 text-xs text-gray-500">
+            El sistema asigna el aula con menor cantidad de estudiantes disponible para el grado seleccionado.
+          </p>
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="phone">
@@ -369,9 +713,9 @@ export default function EnrollmentForm({ onStudentCreated }: EnrollmentFormProps
       <button
         type="submit"
         className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-70 disabled:cursor-not-allowed"
-        disabled={isSubmitting}
+        disabled={isSubmitting || assigningCourse}
       >
-        {isSubmitting ? 'Guardando...' : 'Registrar estudiante'}
+        {isSubmitting ? 'Guardando...' : assigningCourse ? 'Asignando aula...' : 'Registrar estudiante'}
       </button>
     </form>
   );

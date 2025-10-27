@@ -7,4 +7,4 @@ export const SECTION_OPTIONS: EnrollmentSection[] = ['A', 'B', 'C'];
 
 export const GENDER_OPTIONS: EnrollmentGender[] = ['Femenino', 'Masculino', 'Otro'];
 
-export const STATUS_FILTER_OPTIONS = ['Todos', 'Activo', 'En proceso', 'Retirado'] as const satisfies readonly EnrollmentStatusFilter[];
+export const STATUS_FILTER_OPTIONS = ['Todos', 'Activo', 'Egresado', 'Suspendido'] as const satisfies readonly EnrollmentStatusFilter[];

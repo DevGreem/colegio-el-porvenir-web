@@ -15,11 +15,14 @@ export default function Header() {
     setIsMenuOpen(!isMenuOpen);
   };
 
+  const scheduleHref = isAuthenticated ? '/schedules' : '/login';
+
   const menuItems = [
     { href: '/#inicio', label: 'Inicio' },
     { href: '/#nosotros', label: 'Nosotros' },
     { href: '/#programas', label: 'Programas' },
     { href: '/enrollgements', label: 'Matrículas' },
+    { href: scheduleHref, label: 'Horarios' },
     { href: '#contacto', label: 'Contacto' },
   ];
 

@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SECTION_OPTIONS, STATUS_FILTER_OPTIONS, STATUS_OPTIONS } from '@/constants/enrollment';
+import { STATUS_FILTER_OPTIONS, STATUS_OPTIONS } from '@/constants/enrollment';
 import { GRADE_OPTIONS } from '@/constants/grades';
 import { EnrollmentStatusFilter } from '@/types/enrollment';
+import type { Course } from '@/types/course';
 import type { GradeLevel } from '@/types/grade';
 import type { Student, StudentStatus } from '@/types/student';
 import { User } from '@/types/user';
@@ -14,20 +15,45 @@ import TableLoading from '@/components/TableLoading';
 import { useAuth } from '@/context/AuthContext';
 import EnrollmentForm from '@/components/EnrollmentForm';
 
-type StatusCategory = 'Activo' | 'En proceso' | 'Retirado';
+type StatusCategory = StudentStatus;
 
-const mapStatusToCategory = (status?: string | null): StatusCategory => {
-  switch (status) {
+const normalizeEnrollmentStatus = (status?: string | null): StudentStatus => {
+  const normalized = typeof status === 'string' ? status.trim() : null;
+
+  switch (normalized) {
     case 'Activo':
       return 'Activo';
     case 'Egresado':
+    case 'En espera':
     case 'En proceso':
-      return 'En proceso';
+      return 'Egresado';
     case 'Suspendido':
     case 'Retirado':
+      return 'Suspendido';
     default:
-      return 'Retirado';
+      return 'Activo';
   }
+};
+
+const mapStatusToCategory = (status?: string | null): StatusCategory => normalizeEnrollmentStatus(status);
+
+const STATUS_CARD_COPY: Record<EnrollmentStatusFilter, { label: string; button: string }> = {
+  Todos: {
+    label: 'Total de estudiantes',
+    button: 'Ver todos',
+  },
+  Activo: {
+    label: 'Estudiantes activos',
+    button: 'Ver solo activos',
+  },
+  Egresado: {
+    label: 'Estudiantes egresados',
+    button: 'Ver solo egresados',
+  },
+  Suspendido: {
+    label: 'Estudiantes suspendidos',
+    button: 'Ver solo suspendidos',
+  },
 };
 
 const extractUsers = (response: unknown): User[] => {
@@ -42,6 +68,30 @@ const extractUsers = (response: unknown): User[] => {
   const payload = response as { data?: unknown };
   if (Array.isArray(payload.data)) {
     return payload.data as User[];
+  }
+
+  return [];
+};
+
+const extractCourses = (response: unknown): Course[] => {
+  if (!response) {
+    return [];
+  }
+
+  if (Array.isArray(response)) {
+    return response as Course[];
+  }
+
+  if (typeof response === 'object' && response !== null) {
+    const payload = response as { data?: unknown; courses?: unknown };
+
+    if (Array.isArray(payload.data)) {
+      return payload.data as Course[];
+    }
+
+    if (Array.isArray(payload.courses)) {
+      return payload.courses as Course[];
+    }
   }
 
   return [];
@@ -64,19 +114,50 @@ const normalizeApiStudent = (entry: User): Student | null => {
   const normalizedFirstName = (apiStudent.first_name ?? fallbackFirstName ?? '').trim() || 'Estudiante';
   const normalizedLastName = (apiStudent.last_name ?? fallbackLastName ?? '').trim() || '—';
 
+  const recordId = typeof apiStudent.id === 'number' ? apiStudent.id : apiStudent.student_id;
+  const identifier = apiStudent.document ?? recordId ?? entry.id;
+  const userIdentifier = apiStudent.user_id ?? entry.id;
+
+  const apiCourse = apiStudent.course ?? null;
+  const rawGradeLevel = apiCourse?.grade_level ?? apiStudent.grade_level ?? null;
+  const normalizedGradeLevel =
+    typeof rawGradeLevel === 'number' && GRADE_OPTIONS.includes(rawGradeLevel as GradeLevel)
+      ? (rawGradeLevel as GradeLevel)
+      : null;
+  const rawSection = apiCourse?.section ?? apiStudent.section ?? null;
+  const normalizedSection =
+    typeof rawSection === 'string' ? rawSection.trim() || null : null;
+  const normalizedCourseId = apiCourse?.id ?? apiStudent.course_id ?? null;
+
+  const course: Course | null =
+    apiCourse ??
+    (normalizedCourseId !== null &&
+    normalizedGradeLevel !== null &&
+    normalizedSection
+      ? {
+          id: normalizedCourseId,
+          grade_level: normalizedGradeLevel,
+          section: normalizedSection,
+          created_at: null,
+          updated_at: null,
+        }
+      : null);
+
   return {
-    id: String(apiStudent.document ?? apiStudent.id ?? entry.id),
-    user_id: apiStudent.user_id ? String(apiStudent.user_id) : String(entry.id),
-    record_id: typeof apiStudent.id === 'number' ? apiStudent.id : undefined,
+    id: String(identifier),
+    user_id: userIdentifier !== null ? String(userIdentifier) : undefined,
+    record_id: recordId,
     document: apiStudent.document ?? null,
     first_name: normalizedFirstName,
     last_name: normalizedLastName,
     birthdate: apiStudent.birthdate ?? null,
     gender: apiStudent.gender ?? null,
-    grade_level: apiStudent.grade_level ?? null,
-    section: apiStudent.section ?? null,
+    course_id: normalizedCourseId,
+    course,
+    grade_level: normalizedGradeLevel,
+    section: normalizedSection,
     enrollment_date: apiStudent.enrollment_date ?? null,
-    enrollment_status: apiStudent.enrollment_status ?? 'Activo',
+  enrollment_status: normalizeEnrollmentStatus(apiStudent.enrollment_status),
     phone: apiStudent.phone ?? null,
     created_at: apiStudent.created_at ?? entry.created_at,
     updated_at: apiStudent.updated_at ?? entry.updated_at,
@@ -95,6 +176,8 @@ export default function Enrollgements() {
   const [inlineFeedback, setInlineFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(
     null
   );
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [loadingCourses, setLoadingCourses] = useState(false);
 
   const canManageEnrollments = useMemo(
     () => user?.role === 'SuperAdmin' || user?.role === 'Admin',
@@ -120,9 +203,10 @@ export default function Enrollgements() {
       'ID',
       'Estudiante',
       'Edad',
-      'Grado',
-      'Curso',
-      'Estado',
+  'Grado',
+  'Curso',
+  'Número de aula',
+  'Estado',
       'Fecha matrícula',
       'Teléfono',
       ...(canManageEnrollments ? ['Acciones'] : []),
@@ -168,8 +252,8 @@ export default function Enrollgements() {
       {
         Todos: 0,
         Activo: 0,
-        'En proceso': 0,
-        Retirado: 0,
+  Egresado: 0,
+  Suspendido: 0,
       }
     );
   }, [students]);
@@ -197,6 +281,24 @@ export default function Enrollgements() {
     void fetchStudents();
   }, [fetchStudents]);
 
+  const fetchCourses = useCallback(async () => {
+    setLoadingCourses(true);
+
+    try {
+      const response = await PHPApi.get('courses');
+      const courseList = extractCourses(response);
+      setCourses(courseList);
+    } catch (error) {
+      console.error('Error cargando cursos:', error);
+    } finally {
+      setLoadingCourses(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchCourses();
+  }, [fetchCourses]);
+
   const handleStudentCreated = (createdStudent: Student) => {
     setStudents((previous) => {
       const withoutDuplicate = previous.filter(
@@ -208,7 +310,7 @@ export default function Enrollgements() {
     });
   };
 
-  type EditableField = 'grade_level' | 'section' | 'enrollment_status';
+  type EditableField = 'course_id' | 'enrollment_status';
 
   const handleInlineUpdate = async (studentId: string, field: EditableField, rawValue: string) => {
     if (!canManageEnrollments || !studentId) {
@@ -237,38 +339,34 @@ export default function Enrollgements() {
     const updates: Partial<Student> = {};
     const payload: Record<string, unknown> = {};
 
-    if (field === 'grade_level') {
-      const parsedValue = rawValue ? Number(rawValue) : null;
+    if (field === 'course_id') {
+      const normalizedInput = rawValue.trim();
+      let normalizedId: number | null = null;
 
-      if (rawValue) {
-        const gradeCandidate = parsedValue as GradeLevel;
-        if (!GRADE_OPTIONS.includes(gradeCandidate)) {
-          setInlineFeedback({ type: 'error', message: 'Selecciona un grado válido entre 1 y 12.' });
+      if (normalizedInput) {
+        const parsed = Number.parseInt(normalizedInput, 10);
+        if (Number.isNaN(parsed) || parsed <= 0) {
+          setInlineFeedback({ type: 'error', message: 'Selecciona un aula válida.' });
           return;
         }
-
-        if (currentStudent.grade_level === gradeCandidate) {
-          return;
-        }
-
-        updates.grade_level = gradeCandidate;
-        payload.grade_level = gradeCandidate;
-      } else {
-        if (!currentStudent.grade_level) {
-          return;
-        }
-        updates.grade_level = null;
-        payload.grade_level = null;
+        normalizedId = parsed;
       }
-    }
 
-    if (field === 'section') {
-      const normalizedSection = rawValue || null;
-      if (currentStudent.section === normalizedSection) {
+      const currentCourseId = currentStudent.course_id ?? null;
+      if (currentCourseId === normalizedId) {
         return;
       }
-      updates.section = normalizedSection;
-      payload.section = normalizedSection;
+
+      const selectedCourse = normalizedId !== null
+        ? courses.find((course) => course.id === normalizedId) ?? null
+        : null;
+
+      updates.course_id = normalizedId;
+      updates.course = selectedCourse;
+      updates.grade_level = selectedCourse?.grade_level ?? null;
+      updates.section = selectedCourse?.section ?? null;
+
+      payload.course_id = normalizedId;
     }
 
     if (field === 'enrollment_status') {
@@ -302,7 +400,25 @@ export default function Enrollgements() {
       await PHPApi.patch(`student/${targetId}`, {}, payload);
 
       setStudents((previous) =>
-        previous.map((student) => (matchesStudent(student) ? { ...student, ...updates } : student))
+        previous.map((student) => {
+          if (!matchesStudent(student)) {
+            return student;
+          }
+
+          const merged: Student = { ...student, ...updates };
+
+          if (field === 'course_id') {
+            const mergedCourseId = merged.course_id ?? null;
+            const effectiveCourse =
+              merged.course ??
+              (mergedCourseId !== null ? courses.find((course) => course.id === mergedCourseId) ?? null : null);
+            merged.course = effectiveCourse;
+            merged.grade_level = effectiveCourse?.grade_level ?? null;
+            merged.section = effectiveCourse?.section ?? null;
+          }
+
+          return merged;
+        })
       );
 
       setInlineFeedback({ type: 'success', message: 'Datos del estudiante actualizados correctamente.' });
@@ -369,34 +485,36 @@ export default function Enrollgements() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12">
-          {STATUS_FILTER_OPTIONS.map((statusOption) => (
-            <div
-              key={statusOption}
-              className={`rounded-xl p-6 shadow-lg transition-all duration-300 ${
-                statusFilter === statusOption
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white text-gray-700 hover:-translate-y-1 hover:shadow-xl'
-              }`}
-            >
-              <p className="text-sm uppercase tracking-wide opacity-80">
-                {statusOption === 'Todos' ? 'Total estudiantes' : statusOption}
-              </p>
-              <p className="text-3xl font-bold mt-2">
-                {statusOption === 'Todos'
-                  ? statusTotals.Todos
-                  : statusTotals[statusOption as StatusCategory]}
-              </p>
-              <button
-                type="button"
-                onClick={() => setStatusFilter(statusOption)}
-                className={`mt-4 text-sm font-semibold underline transition-colors ${
-                  statusFilter === statusOption ? 'text-white' : 'text-blue-600'
+          {STATUS_FILTER_OPTIONS.map((statusOption) => {
+            const cardCopy = STATUS_CARD_COPY[statusOption];
+
+            return (
+              <div
+                key={statusOption}
+                className={`rounded-xl p-6 shadow-lg transition-all duration-300 ${
+                  statusFilter === statusOption
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-white text-gray-700 hover:-translate-y-1 hover:shadow-xl'
                 }`}
               >
-                Ver {statusOption === 'Todos' ? 'todos' : `solo ${statusOption.toLowerCase()}`}
-              </button>
-            </div>
-          ))}
+                <p className="text-sm uppercase tracking-wide opacity-80">{cardCopy.label}</p>
+                <p className="text-3xl font-bold mt-2">
+                  {statusOption === 'Todos'
+                    ? statusTotals.Todos
+                    : statusTotals[statusOption as StatusCategory]}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusOption)}
+                  className={`mt-4 text-sm font-semibold underline transition-colors ${
+                    statusFilter === statusOption ? 'text-white' : 'text-blue-600'
+                  }`}
+                >
+                  {cardCopy.button}
+                </button>
+              </div>
+            );
+          })}
         </div>
 
         <div
@@ -489,12 +607,23 @@ export default function Enrollgements() {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {filteredStudents.map((student) => {
                         const statusCategory = mapStatusToCategory(student.enrollment_status);
-                        const statusLabel = student.enrollment_status ?? '—';
+                        const statusLabel = student.enrollment_status
+                          ? normalizeEnrollmentStatus(student.enrollment_status)
+                          : null;
+                        const resolvedCourse =
+                          student.course ??
+                          (student.course_id !== null && student.course_id !== undefined
+                            ? courses.find((course) => course.id === student.course_id) ?? null
+                            : null);
+                        const gradeLabel = resolvedCourse?.grade_level ?? student.grade_level ?? null;
+                        const sectionLabel = resolvedCourse?.section ?? student.section ?? null;
+                        const courseIdValue = resolvedCourse?.id ?? student.course_id ?? null;
+                        const courseSelectValue = courseIdValue !== null ? String(courseIdValue) : '';
 
                         const statusClass =
                           statusCategory === 'Activo'
                             ? 'bg-green-100 text-green-700'
-                            : statusCategory === 'En proceso'
+                            : statusCategory === 'Egresado'
                             ? 'bg-yellow-100 text-yellow-700'
                             : 'bg-gray-200 text-gray-700';
 
@@ -513,47 +642,46 @@ export default function Enrollgements() {
                               {calculateAge(student.birthdate)}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                              {canManageEnrollments ? (
-                                <select
-                                  value={student.grade_level ?? ''}
-                                  onChange={(event) =>
-                                    void handleInlineUpdate(student.id, 'grade_level', event.target.value)
-                                  }
-                                  disabled={updatingStudentId === student.id}
-                                  className="w-full min-w-[120px] rounded-lg border border-gray-200 px-3 py-2 text-sm text-black focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-60"
-                                >
-                                  <option value="">Sin asignar</option>
-                                  {GRADE_OPTIONS.map((gradeOption) => (
-                                    <option key={gradeOption} value={gradeOption}>
-                                      {`Grado ${gradeOption}`}
-                                    </option>
-                                  ))}
-                                </select>
-                              ) : student.grade_level ? (
-                                `Grado ${student.grade_level}`
-                              ) : (
-                                '—'
-                              )}
+                              {gradeLabel ? `Grado ${gradeLabel}` : '—'}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                              {sectionLabel ? sectionLabel : '—'}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
                               {canManageEnrollments ? (
                                 <select
-                                  value={student.section ?? ''}
+                                  value={courseSelectValue}
                                   onChange={(event) =>
-                                    void handleInlineUpdate(student.id, 'section', event.target.value)
+                                    void handleInlineUpdate(student.id, 'course_id', event.target.value)
                                   }
-                                  disabled={updatingStudentId === student.id}
-                                  className="w-full min-w-[100px] rounded-lg border border-gray-200 px-3 py-2 text-sm text-black focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-60"
+                                  disabled={
+                                    updatingStudentId === student.id ||
+                                    loadingCourses
+                                  }
+                                  className="w-full min-w-[150px] rounded-lg border border-gray-200 px-3 py-2 text-sm text-black focus:border-blue-400 focus:outline-none focus:ring-2 focus:ring-blue-300 disabled:opacity-60"
                                 >
                                   <option value="">Sin asignar</option>
-                                  {SECTION_OPTIONS.map((sectionOption) => (
-                                    <option key={sectionOption} value={sectionOption}>
-                                      {sectionOption}
+                                  {loadingCourses && courses.length === 0 && (
+                                    <option value="" disabled>
+                                      Cargando aulas…
+                                    </option>
+                                  )}
+                                  {courseIdValue !== null &&
+                                    !courses.some((course) => course.id === courseIdValue) && (
+                                      <option value={courseSelectValue}>
+                                        {`Aula ${courseIdValue}`}
+                                      </option>
+                                    )}
+                                  {courses.map((course) => (
+                                    <option key={course.id} value={String(course.id)}>
+                                      {`Aula ${course.id} · Grado ${course.grade_level}${
+                                        course.section ? ` (${course.section})` : ''
+                                      }`}
                                     </option>
                                   ))}
                                 </select>
-                              ) : student.section ? (
-                                student.section
+                              ) : courseIdValue !== null ? (
+                                courseIdValue
                               ) : (
                                 '—'
                               )}
@@ -569,7 +697,7 @@ export default function Enrollgements() {
                                   className={`w-full min-w-[140px] rounded-full border px-3 py-2 text-xs font-semibold focus:outline-none ${
                                     statusCategory === 'Activo'
                                       ? 'bg-green-100 text-green-700 border-green-200'
-                                      : statusCategory === 'En proceso'
+                                      : statusCategory === 'Egresado'
                                       ? 'bg-yellow-100 text-yellow-700 border-yellow-200'
                                       : 'bg-gray-200 text-gray-700 border-gray-300'
                                   }`}
@@ -584,7 +712,7 @@ export default function Enrollgements() {
                                 <span
                                   className={`inline-flex px-3 py-1 rounded-full text-xs font-semibold ${statusClass}`}
                                 >
-                                  {statusLabel}
+                                  {statusLabel ?? '—'}
                                 </span>
                               )}
                             </td>
